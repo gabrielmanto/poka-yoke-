@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Poka Yoke SPR12 - Análise de Erros</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #f5f6f8;
+    --surface: #ffffff;
+    --text: #1d2330;
+    --muted: #6b7280;
+    --border: #e3e6eb;
+    --red: #dc2626;
+    --orange: #ea580c;
+    --amber: #d97706;
+    --blue: #2563eb;
+    --gray: #9ca3af;
+    --green: #16a34a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1218;
+      --surface: #171c26;
+      --text: #e8ebf1;
+      --muted: #9aa3b2;
+      --border: #272e3b;
+      --red: #f87171;
+      --orange: #fb923c;
+      --amber: #fbbf24;
+      --blue: #60a5fa;
+      --gray: #6b7280;
+      --green: #4ade80;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    color-scheme: light dark;
+  }
+  header {
+    padding: 28px 32px 8px;
+  }
+  header h1 { margin: 0 0 4px; font-size: 24px; }
+  header p { margin: 0; color: var(--muted); font-size: 14px; }
+  main { padding: 16px 32px 40px; display: grid; gap: 16px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+  .kpi {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 16px; border-left: 5px solid var(--blue);
+  }
+  .kpi .label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .kpi .value { font-size: 28px; font-weight: 700; margin-top: 4px; }
+  .kpi .sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px;
+  }
+  .card h2 { font-size: 15px; margin: 0 0 4px; }
+  .card .hint { font-size: 12px; color: var(--muted); margin: 0 0 12px; }
+  .chart-box { position: relative; height: 280px; }
+  .tall { height: 360px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .03em; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .badge {
+    display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; color: #fff;
+  }
+  .prio-1 { background: var(--red); }
+  .prio-2 { background: var(--orange); }
+  .prio-3 { background: var(--amber); }
+  .prio-4 { background: var(--blue); }
+  .prio-5 { background: var(--gray); }
+  .bar-cell { width: 40%; }
+  .bar { height: 10px; border-radius: 6px; background: var(--blue); opacity: .85; }
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .step {
+    border: 1px solid var(--border); border-radius: 10px; padding: 14px; background: var(--surface);
+  }
+  .step .tag { font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--blue); letter-spacing: .05em; }
+  .step h3 { font-size: 14px; margin: 6px 0 6px; }
+  .step ul { margin: 0; padding-left: 18px; font-size: 13px; color: var(--muted); line-height: 1.5; }
+  .note {
+    font-size: 12px; color: var(--muted); border-left: 3px solid var(--amber);
+    padding: 8px 12px; background: var(--bg); border-radius: 6px;
+  }
+  @media (max-width: 900px) {
+    .grid-2, .steps { grid-template-columns: 1fr; }
+    main, header { padding-left: 16px; padding-right: 16px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Poka Yoke SPR12: análise de erros</h1>
+  <p>Turno noturno · 27/12/2026 23h a 28/12/2026 04h45 · 117 registros · 21 colaboradores</p>
+</header>
+
+<main>
+
+  <section class="kpis">
+    <div class="kpi" style="border-left-color: var(--red)">
+      <div class="label">Total de erros</div>
+      <div class="value">117</div>
+      <div class="sub">registros no período</div>
+    </div>
+    <div class="kpi" style="border-left-color: var(--orange)">
+      <div class="label">QR sem Poka Yoke</div>
+      <div class="value">59%</div>
+      <div class="sub">69 de 117, maior volume</div>
+    </div>
+    <div class="kpi" style="border-left-color: var(--red)">
+      <div class="label">Falha / Forçou saída</div>
+      <div class="value">1</div>
+      <div class="sub">falha registrada · 0 forçou saída</div>
+    </div>
+    <div class="kpi" style="border-left-color: var(--amber)">
+      <div class="label">Concentração noturna</div>
+      <div class="value">91%</div>
+      <div class="sub">entre 00h e 02h59</div>
+    </div>
+    <div class="kpi" style="border-left-color: var(--blue)">
+      <div class="label">Top 5 colaboradores</div>
+      <div class="value">55%</div>
+      <div class="sub">64 de 117 erros</div>
+    </div>
+  </section>
+
+  <section class="grid-2">
+    <div class="card">
+      <h2>Erros por tipo, ordenados por gravidade</h2>
+      <p class="hint">Falha Poka Yoke e Forçou Saída são prioritários pela criticidade do bloqueio</p>
+      <div class="chart-box"><canvas id="chartTipo"></canvas></div>
+    </div>
+    <div class="card">
+      <h2>Motivos de não guarda</h2>
+      <p class="hint">Distribuição do campo Motivo_Qr</p>
+      <div class="chart-box"><canvas id="chartMotivo"></canvas></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Colaboradores mais ofensores</h2>
+    <p class="hint">Erros empilhados por tipo, top 10</p>
+    <div class="chart-box tall"><canvas id="chartUser"></canvas></div>
+  </section>
+
+  <section class="grid-2">
+    <div class="card">
+      <h2>Erros por hora</h2>
+      <p class="hint">Concentração entre 00h e 02h59 no turno</p>
+      <div class="chart-box"><canvas id="chartHora"></canvas></div>
+    </div>
+    <div class="card">
+      <h2>Gaiolas mais bipadas com erro</h2>
+      <p class="hint">Gaiolas pares e ímpares ficam uma em frente à outra, então o erro pode ser entre o par frontal</p>
+      <div class="chart-box"><canvas id="chartGaiola"></canvas></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Ranking detalhado</h2>
+    <p class="hint">Colaboradores com 2 ou mais erros, ordenados pelo total</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Colaborador</th>
+          <th class="num">Total</th>
+          <th class="num">Gaiola</th>
+          <th class="num">Problema QR</th>
+          <th class="num">QR s/ PY</th>
+          <th class="num">Falha/Forçou</th>
+          <th class="bar-cell">Participação</th>
+        </tr>
+      </thead>
+      <tbody id="rankBody"></tbody>
+    </table>
+  </section>
+
+  <section class="card">
+    <h2>Plano de ação</h2>
+    <p class="hint">Ações priorizadas por gravidade e prazo</p>
+    <div class="steps">
+      <div class="step">
+        <span class="tag">Esta semana</span>
+        <h3>Falha e Forçou Saída</h3>
+        <ul>
+          <li>Conversa individual com risaias</li>
+          <li>Revisar bloqueio da tela laranja</li>
+          <li>Confirmar captura de Forçou Saída</li>
+        </ul>
+      </div>
+      <div class="step">
+        <span class="tag">Esta semana</span>
+        <h3>Retraining focado</h3>
+        <ul>
+          <li>lucnovaes, marialucsouz, bernardosant, kmariano</li>
+          <li>Bipar gaiola antes do motivo</li>
+          <li>Conferir pares frontais (K1/K2, C1/C2, D1/D2) com llufernan</li>
+        </ul>
+      </div>
+      <div class="step">
+        <span class="tag">2 a 4 semanas</span>
+        <h3>Causa raiz de processo</h3>
+        <ul>
+          <li>Etiqueta errada (41 casos)</li>
+          <li>Rotas: outra rua (30 casos)</li>
+          <li>Trava: motivo só após bipe da gaiola</li>
+        </ul>
+      </div>
+    </div>
+    <p class="note" style="margin-top:14px">
+      Sem volume total de pacotes na base, os números são absolutos. Com o volume por colaborador e hora, é possível calcular a taxa real de erro.
+    </p>
+  </section>
+
+</main>
+
+<script>
+  const css = getComputedStyle(document.documentElement);
+  const C = {
+    red: css.getPropertyValue('--red').trim(),
+    orange: css.getPropertyValue('--orange').trim(),
+    amber: css.getPropertyValue('--amber').trim(),
+    blue: css.getPropertyValue('--blue').trim(),
+    gray: css.getPropertyValue('--gray').trim(),
+    text: css.getPropertyValue('--text').trim(),
+    muted: css.getPropertyValue('--muted').trim(),
+    border: css.getPropertyValue('--border').trim(),
+  };
+  Chart.defaults.color = C.muted;
+  Chart.defaults.borderColor = C.border;
+  Chart.defaults.font.family = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+
+  // Erros por tipo
+  new Chart(document.getElementById('chartTipo'), {
+    type: 'bar',
+    data: {
+      labels: ['Falha Poka Yoke', 'Forçou Saída', 'Gaiola Errada', 'Problema QR', 'QR sem Poka Yoke'],
+      datasets: [{
+        data: [1, 0, 34, 13, 69],
+        backgroundColor: [C.red, C.orange, C.amber, C.blue, C.gray],
+        borderRadius: 6,
+      }]
+    },
+    options: {
+      indexAxis: 'y',
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: { x: { beginAtZero: true, grid: { color: C.border } }, y: { grid: { display: false } } }
+    }
+  });
+
+  // Motivos
+  new Chart(document.getElementById('chartMotivo'), {
+    type: 'doughnut',
+    data: {
+      labels: ['Etiqueta errada', 'Sem motivo (-)', 'Pertence a outra rua', 'Outro', 'Avaria'],
+      datasets: [{
+        data: [41, 35, 30, 10, 1],
+        backgroundColor: [C.red, C.gray, C.blue, C.amber, C.orange],
+        borderWidth: 0,
+      }]
+    },
+    options: {
+      maintainAspectRatio: false,
+      cutout: '60%',
+      plugins: { legend: { position: 'right' } }
+    }
+  });
+
+  // Ofensores empilhados
+  const users = ['lucnovaes', 'marialucsouz', 'bernardosant', 'kmariano', 'juvjunior', 'rpipino', 'ramonmartine', 'llufernan', 'giusanchez', 'garthur'];
+  new Chart(document.getElementById('chartUser'), {
+    type: 'bar',
+    data: {
+      labels: users,
+      datasets: [
+        { label: 'Gaiola Errada', data: [8,2,3,4,0,1,0,5,1,0], backgroundColor: C.amber },
+        { label: 'Problema QR', data: [4,2,2,0,0,1,0,0,1,3], backgroundColor: C.blue },
+        { label: 'QR sem Poka Yoke', data: [13,10,5,4,7,5,6,0,3,2], backgroundColor: C.gray },
+        { label: 'Falha Poka Yoke', data: [0,0,0,0,0,0,0,0,0,0], backgroundColor: C.red },
+      ]
+    },
+    options: {
+      maintainAspectRatio: false,
+      scales: {
+        x: { stacked: true, grid: { display: false } },
+        y: { stacked: true, beginAtZero: true, grid: { color: C.border } }
+      },
+      plugins: { legend: { position: 'bottom' } }
+    }
+  });
+
+  // Hora
+  new Chart(document.getElementById('chartHora'), {
+    type: 'bar',
+    data: {
+      labels: ['23h', '00h', '01h', '02h', '03h', '04h'],
+      datasets: [{
+        data: [2, 43, 24, 40, 7, 1],
+        backgroundColor: [C.gray, C.red, C.red, C.red, C.gray, C.gray],
+        borderRadius: 6,
+      }]
+    },
+    options: {
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: { y: { beginAtZero: true, grid: { color: C.border } }, x: { grid: { display: false } } }
+    }
+  });
+
+  // Gaiolas
+  new Chart(document.getElementById('chartGaiola'), {
+    type: 'bar',
+    data: {
+      labels: ['C2', 'C1', 'G1', 'B3', 'K1'],
+      datasets: [{
+        data: [5, 4, 3, 3, 1],
+        backgroundColor: [C.orange, C.orange, C.blue, C.blue, C.gray],
+        borderRadius: 6,
+      }]
+    },
+    options: {
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: { y: { beginAtZero: true, ticks: { stepSize: 1 }, grid: { color: C.border } }, x: { grid: { display: false } } }
+    }
+  });
+
+  // Tabela ranking
+  const rows = [
+    ['lucnovaes', 25, 8, 4, 13, 0],
+    ['marialucsouz', 14, 2, 2, 10, 0],
+    ['bernardosant', 10, 3, 2, 5, 0],
+    ['kmariano', 8, 4, 0, 4, 0],
+    ['juvjunior', 7, 0, 0, 7, 0],
+    ['rpipino', 7, 1, 1, 5, 0],
+    ['ramonmartine', 6, 0, 0, 6, 0],
+    ['llufernan', 5, 5, 0, 0, 0],
+    ['giusanchez', 5, 1, 1, 3, 0],
+    ['garthur', 5, 0, 3, 2, 0],
+    ['jumedrano', 4, 1, 0, 3, 0],
+    ['edivanisanto', 4, 1, 0, 3, 0],
+    ['eborggonc', 3, 0, 0, 3, 0],
+    ['risaias', 3, 1, 0, 1, 1],
+    ['ext_padareli', 3, 3, 0, 0, 0],
+    ['thalexandrin', 2, 1, 0, 1, 0],
+    ['jnegreiros', 2, 1, 0, 1, 0],
+  ];
+  const tbody = document.getElementById('rankBody');
+  const maxTotal = 25;
+  rows.forEach(r => {
+    const [name, total, gaiola, prob, qr, falha] = r;
+    const pct = ((total / 117) * 100).toFixed(1);
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${name}${falha > 0 ? ' <span class="badge prio-1">Falha PY</span>' : ''}</td>
+      <td class="num"><strong>${total}</strong></td>
+      <td class="num">${gaiola}</td>
+      <td class="num">${prob}</td>
+      <td class="num">${qr}</td>
+      <td class="num">${falha}</td>
+      <td class="bar-cell">
+        <div style="display:flex;align-items:center;gap:8px">
+          <div class="bar" style="width:${(total / maxTotal) * 100}%"></div>
+          <span style="font-size:12px;color:var(--muted)">${pct}%</span>
+        </div>
+      </td>`;
+    tbody.appendChild(tr);
+  });
+</script>
+</body>
+</html>
